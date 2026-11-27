@@ -9,6 +9,9 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.google.android.material.bottomnavigation.BottomNavigationView;
+import com.google.firebase.database.DatabaseReference;
+import com.google.firebase.database.FirebaseDatabase;
+import com.google.firebase.analytics.FirebaseAnalytics;
 
 /**
  * actividad encargada de presentar el resumen detallado de la cotizacion en TattoManager
@@ -16,7 +19,8 @@ import com.google.android.material.bottomnavigation.BottomNavigationView;
  * calcula y muestra el desglose del presupuesto (monto total, abono del 20% y el saldo pendiente)
  * persiste el registro en la base de datos local SQLite mediante DatabaseHelper y administra la
  * navegacion de la interfaz mediante BottomNavigationView
- * **/
+ *
+ **/
 
 public class ConfirmacionActivity extends AppCompatActivity {
     private TextView txtResumen;
@@ -30,7 +34,8 @@ public class ConfirmacionActivity extends AppCompatActivity {
      * listenners de navegacion
      *
      * @param savedInstanceState Estado previamente guardado de la actividad
-     * **/
+     *
+     **/
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -82,11 +87,45 @@ public class ConfirmacionActivity extends AppCompatActivity {
             if (guardadoExitoso) {
                 Toast.makeText(this, "Cotización guardada en BD local", Toast.LENGTH_SHORT).show();
             }
+
+            DatabaseReference mDatabase = FirebaseDatabase.getInstance().getReference("cotizaciones");
+            String key = mDatabase.push().getKey();
+
+            if (key != null) {
+                int tamanoInt = 0;
+                try {
+                    tamanoInt = Integer.parseInt(tamano);
+                } catch (NumberFormatException e) {
+                    tamanoInt = 0;
+                }
+                CotizacionFirebase nuevaCotizacion = new CotizacionFirebase(
+                        key,
+                        cliente,
+                        tamanoInt,
+                        0.0,
+                        0.0,
+                        fechaHora,
+                        estilo);
+
+                mDatabase.child(key).setValue(nuevaCotizacion)
+                        .addOnSuccessListener(aVoid ->
+                                Toast.makeText(ConfirmacionActivity.this, "Cotización sincronizada en Firebase", Toast.LENGTH_SHORT).show()
+                        )
+                        .addOnFailureListener(e ->
+                                Toast.makeText(ConfirmacionActivity.this, "Error en Firebase: " + e.getMessage(), Toast.LENGTH_SHORT).show());
+            }
+
+            FirebaseAnalytics mFirebaseAnalytics = FirebaseAnalytics.getInstance(this);
+            Bundle bundle = new Bundle();
+            bundle.putString("estilo_tatuaje", estilo);
+            bundle.putString("cliente", cliente);
+            mFirebaseAnalytics.logEvent("cotizacion_creada", bundle);
+
+            btnVolver.setOnClickListener(v -> {
+                Intent intentHome = new Intent(ConfirmacionActivity.this, MainActivity.class);
+                intentHome.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+                startActivity(intentHome);
+            });
         }
-        btnVolver.setOnClickListener(v -> {
-            Intent intentHome = new Intent(ConfirmacionActivity.this, MainActivity.class);
-            intentHome.setFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            startActivity(intentHome);
-        });
     }
 }
